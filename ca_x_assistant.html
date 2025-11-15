@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CA-X - Chartered Accountant Assistant</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // Enable dark mode strategy
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        // Dark Theme Palette
+                        'background': '#121212', // Very Dark Charcoal
+                        'card': '#1e1e1e',      // Elevated Dark Gray
+                        'text-light': '#e0e0e0', // Off-White for main text
+                        'primary': '#00adb5',    // Deep Teal (Accent/Success)
+                        'secondary': '#eeeeee', // Pure White (Headings)
+                        'accent-dark': '#393e46', // Subtle Accent
+                        
+                        // Status Colors for Dark Theme
+                        'status-ok': '#00adb5',
+                        'status-alert': '#ef4444',
+                        'status-fraud': '#b91c1c',
+                        'status-neutral': '#a1a1aa',
+                        
+                        // NEW SENTIMENT Status Colors
+                        'status-positive': '#10b981', // Emerald
+                        'status-negative': '#f87171', // Light Red
+                        'status-sentiment-neutral': '#3b82f6', // Blue
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base scrollbar for the dark theme */
+        #response-area::-webkit-scrollbar,
+        #applied-details-content::-webkit-scrollbar,
+        #history-list::-webkit-scrollbar {
+            width: 8px;
+        }
+        #response-area::-webkit-scrollbar-thumb,
+        #applied-details-content::-webkit-scrollbar-thumb,
+        #history-list::-webkit-scrollbar-thumb {
+            background-color: #374151; /* Darker gray */
+            border-radius: 4px;
+        }
+        #response-area::-webkit-scrollbar-track,
+        #applied-details-content::-webkit-scrollbar-track,
+        #history-list::-webkit-scrollbar-track {
+            background: #1e1e1e; /* Card background */
+        }
+
+        /* Aesthetic styling for the generated tables */
+        .ai-table-container {
+            /* Fix for markdown pre-wrap */
+            max-width: 100%; 
+            overflow-x: auto;
+        }
+        .ai-table-container table {
+            border-collapse: collapse;
+            margin-top: 1rem;
+            margin-bottom: 1rem;
+            min-width: 100%;
+        }
+        .ai-table-container th, .ai-table-container td {
+            padding: 12px 16px;
+            border: 1px solid #374151; /* Subtle dark border */
+        }
+        .ai-table-container thead {
+            background-color: #00adb520; /* Primary with slight opacity */
+            color: #00adb5; 
+            text-transform: uppercase;
+        }
+        .ai-table-container tbody tr:nth-child(even) {
+            background-color: #242424; /* Subtle stripe */
+        }
+        .ai-table-container tbody tr:hover {
+            background-color: #303030; /* Darker hover */
+        }
+        
+        /* Modal content area for analysis results */
+        #applied-details-content {
+            max-height: 50vh;
+            overflow-y: auto;
+            padding: 1rem;
+            border-width: 2px;
+            border-radius: 0.5rem;
+            transition: all 0.3s ease-in-out;
+            /* Default appearance */
+            border-color: #374151;
+            background-color: #1e1e1e;
+        }
+        /* Ensure response content is displayed nicely */
+        .response-content p, .response-content ul {
+            margin-bottom: 0.75rem;
+        }
+        /* Custom list style */
+        .response-content ul {
+            padding-left: 1.5rem;
+        }
+    </style>
+</head>
+<body class="font-sans bg-background text-text-light min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-5xl bg-card shadow-2xl shadow-black/50 rounded-xl p-6 md:p-10 space-y-8 border border-accent-dark">
+        <header class="text-center">
+            <h1 class="text-6xl font-extrabold text-secondary tracking-tighter mb-1">
+                CA-X
+            </h1>
+            <p class="text-xl text-primary font-light">
+                Chartered Accountant & Compliance Assistant
+            </p>
+            <p class="text-sm text-text-light/70 mt-4">
+                Use Feature 1-10 for document analysis (Image/PDF) or Feature 11 for text analysis.
+            </p>
+        </header>
+        
+        <div id="text-input-container" class="space-y-2 hidden">
+             <label for="text-analysis-input" class="text-sm font-medium text-text-light/80">
+                Text Input for Feature 11 (Non-Document Analysis):
+            </label>
+            <textarea id="text-analysis-input" 
+                      class="w-full p-3 h-20 border border-accent-dark rounded-lg text-text-light bg-accent-dark focus:ring-primary focus:border-primary transition duration-150 ease-in-out resize-none"
+                      placeholder="Enter text here to analyze its sentiment (Feature 11)."
+            ></textarea>
+        </div>
+
+
+        <div class="flex flex-col space-y-4">
+            
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
+                
+                <label for="invoice-file" id="file-input-label" class="col-span-2 md:col-span-1 p-3 bg-accent-dark border border-accent-dark rounded-lg text-text-light cursor-pointer hover:bg-accent-dark/80 transition duration-200 text-center text-sm font-medium flex items-center justify-center">
+                    <svg class="w-5 h-5 inline-block mr-2 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    Select Document (Req. for Features 1-10)
+                    <input type="file" id="invoice-file" accept="image/png, image/jpeg, application/pdf" class="hidden" onchange="previewImage(event)">
+                </label>
+                
+                <select id="feature-selector" onchange="toggleTextInput()" class="col-span-2 md:col-span-2 p-3 border border-accent-dark rounded-lg text-text-light bg-accent-dark focus:ring-primary focus:border-primary text-sm font-medium appearance-none">
+                    </select>
+
+                <img id="image-preview" src="" alt="Invoice Preview" class="hidden w-16 h-16 object-contain rounded-md border border-accent-dark shadow-md justify-self-center md:justify-self-end"/>
+            </div>
+
+            <button id="submit-button"
+                    class="w-full px-6 py-3 bg-primary text-secondary font-bold rounded-lg shadow-lg shadow-primary/30 hover:bg-primary/80 transition duration-300 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.005]"
+                    onclick="handleQuery()">
+                <span id="button-text">Analyze Document (Requires Doc + Feature)</span>
+                <svg id="loading-spinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-secondary hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="bg-accent-dark border border-accent-dark rounded-xl p-5 min-h-32 shadow-inner shadow-black/30 overflow-y-auto">
+            <h2 class="text-xl font-semibold text-secondary border-b border-primary/30 pb-2 mb-3">Analysis Status</h2>
+            <div id="response-area" class="text-text-light/80 whitespace-pre-wrap leading-relaxed transition-all duration-500">
+                Awaiting document upload and feature selection. Detailed analysis results appear in the pop-up viewer.
+            </div>
+            <div id="sources-area" class="mt-4 pt-3 border-t border-gray-700 hidden">
+                <p class="text-xs font-medium text-gray-400 mb-1">Sources Grounding:</p>
+                <ul id="source-list" class="space-y-1 text-sm">
+                    </ul>
+            </div>
+        </div>
+
+        <div id="history-container" class="p-4 border border-accent-dark/20 bg-card rounded-xl">
+            <h3 class="text-lg font-bold text-secondary mb-3 flex justify-between items-center">
+                <span><svg class="w-5 h-5 inline-block mr-2 text-primary" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l3 3a1 1 0 001.414-1.414L11 11.586V6z" clip-rule="evenodd"></path></svg> Analysis History (Last 5)</span>
+                <button id="refresh-history-btn" class="text-xs text-primary/80 hover:text-primary font-semibold transition">Refresh</button>
+            </h3>
+            <div id="history-list" class="space-y-2 max-h-56 overflow-y-auto">
+                <p class="text-text-light/50 text-sm">Loading history...</p>
+            </div>
+        </div>
+        
+        <div class="p-4 border border-primary/20 bg-primary/5 rounded-xl">
+            <h3 class="text-lg font-bold text-primary mb-3">11 Platform Capabilities</h3>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left text-text-light rounded-lg">
+                    <thead class="text-xs text-primary uppercase bg-primary/10">
+                        <tr>
+                            <th scope="col" class="px-4 py-2 rounded-tl-lg">Feature</th>
+                            <th scope="col" class="px-4 py-2 rounded-tr-lg">Primary Benefit</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-accent-dark">
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">1. Automated Bookkeeping</td>
+                            <td class="px-4 py-2 text-text-light/80">Extracts all ledger entries, dates, amounts, and account codes.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">2. Real-Time Dashboard Summary</td>
+                            <td class="px-4 py-2 text-text-light/80">Calculates P&L impact and Cash Flow movement (Operating, Investing, or Financing).</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 text-text-light/80">3. Invoice Automation</td>
+                            <td class="px-4 py-2 text-text-light/80">Applies 3-way match logic for A/P and A/R, checking for approval readiness/reconciliation.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">4. GST Auto-Fill & Reconciliation</td>
+                            <td class="px-4 py-2 text-text-light/80">Extracts GST data and simulates a mismatch check against GSTR-2B data.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">5. Automated TDS & ITR Calculation</td>
+                            <td class="px-4 py-2 text-text-light/80">Determines TDS applicability (Section 194C/J/H) or ITR deduction eligibility (e.g., 80C).</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">6. Financial Forecasting Input</td>
+                            <td class="px-4 py-2 text-text-light/80">Extracts transaction data and provides a simulated 3-month forecast for the category.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">7. Fraud & Error Detection</td>
+                            <td class="px-4 py-2 text-text-light/80">Checks for calculation errors, duplicate IDs, and unrealistic dates, giving a risk score.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">8. TAX Reduction Feature (AI)</td>
+                            <td class="px-4 py-2 text-text-light/80">Suggests tax-saving strategies, missed deductions, and reclassifications.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">9. Payroll Automation Check</td>
+                            <td class="px-4 py-2 text-text-light/80">Extracts salary components and checks PF/TDS calculation compliance.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-accent-dark">
+                            <td class="px-4 py-2 font-medium text-secondary">10. Client Chatbot Answer</td>
+                            <td class="px-4 py-2 text-text-light/80">Provides a simple, three-sentence explanation for client queries about the document.</td>
+                        </tr>
+                        <tr class="bg-card hover:bg-primary/10 border-t border-primary/50">
+                            <td class="px-4 py-2 font-medium text-primary">11. Text Sentiment Analysis (New)</td>
+                            <td class="px-4 py-2 text-text-light/80 font-semibold">Analyzes the tone of any text input (Non-document required).</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        </div>
+
+    <div id="feature-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black bg-opacity-90 p-4" onclick="hideModal()">
+        <div class="bg-card rounded-xl shadow-2xl shadow-black/80 w-full max-w-6xl h-[90vh] flex flex-col transform transition-all duration-300 border border-accent-dark" onclick="event.stopPropagation()">
+            <div class="p-6 border-b border-accent-dark flex justify-between items-center">
+                <div class="flex items-center space-x-3">
+                    <svg class="w-8 h-8 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <h3 class="text-2xl font-bold text-secondary">Feature Analysis Results</h3>
+                </div>
+                <button onclick="hideModal()" class="text-text-light/70 hover:text-secondary transition">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <div class="flex flex-1 p-6 space-x-6 overflow-hidden">
+                <div class="w-1/3 flex flex-col space-y-4 bg-accent-dark/50 p-4 rounded-xl border border-primary/20 overflow-y-auto">
+                    <h4 class="text-lg font-bold text-primary border-b border-accent-dark pb-2">Original Context</h4>
+                    <div class="text-sm space-y-3">
+                        <p class="font-medium text-text-light/80">Applied Feature:</p>
+                        <p class="text-primary font-extrabold text-xl" id="applied-feature-name"></p>
+                        
+                        <p class="font-medium text-text-light/80 border-t border-accent-dark pt-3">Document/Input Type:</p>
+                        <p class="text-text-light/60 font-semibold" id="applied-document-type">N/A</p>
+
+                        <p class="font-medium text-text-light/80 border-t border-accent-dark pt-3">Analysis Instruction:</p>
+                        <p class="text-text-light/60 italic" id="applied-feature-prompt">Loading...</p>
+
+                        <div class="mt-4 border-t border-accent-dark pt-3" id="modal-image-container">
+                            <p class="font-medium text-text-light/80 mb-2" id="doc-preview-title">Document Preview:</p>
+                            <img id="modal-image-preview" src="" alt="Document Preview" class="w-full h-auto object-contain rounded-md border border-accent-dark shadow-md max-h-40"/>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-2/3 flex flex-col overflow-hidden">
+                    <h4 class="text-lg font-bold text-secondary border-b border-accent-dark pb-2">Feature Applied Details (AI Output)</h4>
+                    <div id="applied-details-content" class="flex-1 response-content text-text-light/80 mt-2">
+                        </div>
+                </div>
+            </div>
+
+            <div class="p-4 border-t border-accent-dark">
+                <button class="w-full bg-primary text-secondary font-semibold py-3 rounded-lg hover:bg-primary/80 transition duration-300" onclick="hideModal()">
+                    Close Viewer
+                </button>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Define the backend URL for the analysis endpoint
+        const BACKEND_URL = '/analyze-pdf';
+
+        const submitButton = document.getElementById('submit-button');
+        const buttonText = document.getElementById('button-text');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const responseArea = document.getElementById('response-area');
+        const featureSelectorEl = document.getElementById('feature-selector');
+        const textInputEl = document.getElementById('text-analysis-input');
+        const textInputContainerEl = document.getElementById('text-input-container');
+        const fileInputLabelEl = document.getElementById('file-input-label');
+
+        // New History Elements
+        const historyListEl = document.getElementById('history-list');
+        const refreshHistoryBtn = document.getElementById('refresh-history-btn');
+        
+        // Modal elements
+        const featureModalEl = document.getElementById('feature-modal');
+        const appliedFeatureNameEl = document.getElementById('applied-feature-name');
+        const appliedFeaturePromptEl = document.getElementById('applied-feature-prompt');
+        const appliedDetailsContentEl = document.getElementById('applied-details-content');
+        const appliedDocumentTypeEl = document.getElementById('applied-document-type');
+        const modalImagePreviewEl = document.getElementById('modal-image-preview');
+        const modalImageContainerEl = document.getElementById('modal-image-container');
+        const docPreviewTitleEl = document.getElementById('doc-preview-title');
+
+
+        // Document/Image elements
+        const invoiceFileEl = document.getElementById('invoice-file');
+        const imagePreviewEl = document.getElementById('image-preview');
+        let base64Image = null;
+        let imageMimeType = null;
+        let imagePreviewUrl = null; 
+
+        // DEFINITION OF INTERACTIVE FEATURES (The full prompt is now passed to the backend)
+        const features = [
+            { id: "0", name: "0. Select Feature/General Query", prompt: "", requiresDoc: false },
+            { id: "1", name: "1. Automated Bookkeeping", prompt: "Apply automated bookkeeping extraction: Identify all ledger entries, dates, amounts, and account codes necessary to book this transaction. Output the result as a detailed Journal Entry table. Set status to OK if entries are extracted, or ALERT if data is missing.", requiresDoc: true },
+            { id: "2", name: "2. Real-Time Dashboard Summary", prompt: "2. Real-Time Dashboard Summary: Analyze the document to determine its immediate financial effect. Specifically, calculate the **Live P&L** (Profit & Loss) impact (how much the document changes the current financial position) and describe the **Cash Flow** movement (is cash moving in or out, and for what activity type: Operating, Investing, or Financing). Output the P&L change and Cash Flow effect clearly. Set status to REVENUE if cash flow is IN, EXPENSE if cash flow is OUT, or NEUTRAL otherwise.", requiresDoc: true },
+            { id: "3", name: "3. Invoice Automation", prompt: "3. Invoice Automation: Apply **Auto-Match and Process Accounts Payable/Receivable (A/P & A/R)** logic. Extract the key data points required for a '3-way match' (Vendor/Customer name, PO reference if applicable, and total amount). For A/P, state if the document is ready for payment approval. For A/R, state which invoice this document can reconcile. Output the data in a clear Markdown table. Set status to OK if all matching data is extracted, or ALERT if key matching references are missing.", requiresDoc: true },
+            { id: "4", name: "4. GST Auto-Fill & Reconciliation", prompt: "Apply GST Auto-Fill & Reconciliation logic: Extract all relevant GST data points (Supplier GSTIN, Invoice Number, Date, Taxable Value, and total GST/IGST/CGST/SGST amounts). Simulate the reconciliation process by assuming this is a purchase invoice and identifying a potential mismatch (e.g., date, amount, or GSTIN error) that would be flagged against GSTR-2B data. Provide the extracted data in a detailed table and describe the simulated mismatch finding. Set status to ALERT if a potential mismatch is detected, or OK if the data is extracted cleanly.", requiresDoc: true },
+            { id: "5", name: "5. Automated TDS & ITR Calculation", prompt: "Apply Automated TDS & ITR Calculation check: Assume this document (e.g., invoice/Form 16/investment proof) is an input for annual tax compliance. If it is an expense/income, determine if **TDS** is applicable (mention section 194C/J/H) and the applicable rate. If it's an investment/deduction proof, determine which **ITR Deduction** (e.g., 80C, 80D) it supports and the eligible amount. Output the TDS/ITR finding in a detailed table. Set status to ALERT if TDS was missed or if the ITR deduction limit is already reached/exceeded, or OK otherwise.", requiresDoc: true },
+            { id: "6", name: "6. Financial Forecasting Input", prompt: "Apply Financial Forecasting Model logic: Extract the transaction's date, amount, and nature (Revenue/Expense). Based on this data point and assuming a small historical dataset exists, provide a **simulated 3-month forecast** (next 3 months) for the relevant category (Revenue or Expense). Summarize the forecasted trend and its potential cash flow impact. Output the forecast in a table. Set status to REVENUE or EXPENSE.", requiresDoc: true },
+            { id: "7", name: "7. Fraud & Error Detection", prompt: "Apply comprehensive Fraud & Error Detection: Analyze the document for the following: 1) **Calculation Errors** (Net+Tax=Gross), 2) **TDS/GST Mismatch** (assume 18% GST and 1% TDS if applicable), 3) **Duplicate/Invalid ID** (assume a duplicate if Invoice ID is 'INV-001'), 4) **Unrealistic Date** (if date is outside 2024). Assign a **Fraud/Error Risk Score (1-100)**. Provide a table detailing findings and suggested corrections. Set status to FRAUD if the score is > 50, or OK otherwise.", requiresDoc: true },
+            { id: "8", name: "8. TAX Reduction Feature (AI)", prompt: "Apply TAX Reduction Feature logic based on the document provided (e.g., invoice, receipt, statement). **Classify the expense/income** and systematically check for **missed tax deductions** or potential **tax-saving reclassifications** (e.g., moving personal-use assets to business use, maximizing depreciation). Suggest the most impactful tax-saving strategy based on this document, providing the reason and the recommended ledger/tax code change. Output the analysis in a detailed Markdown table format. Set status to ALERT if a strong potential tax saving is found, or OK otherwise.", requiresDoc: true },
+            { id: "9", name: "9. Payroll Automation Check", prompt: "Apply Payroll Automation Check: If this is a salary slip or payroll document, extract Employee Name, Gross Salary, all Deductions (PF, TDS, etc.), and Net Pay. Simulate the **PF and TDS deduction checks** (assume PF is 12% and TDS is 5% if applicable). Output the extracted and calculated components as a detailed Markdown table. Set status to OK if all payroll data is present and calculations match, or ALERT if deduction calculation appears flawed.", requiresDoc: true },
+            { id: "10", name: "10. Client Chatbot Answer", prompt: "Assume a client uploaded this document (e.g., Form 16, salary slip, invoice, etc.). Provide a simple, client-friendly explanation (maximum 3 sentences) of what this document is, its main **financial importance (e.g., income proof, expense deduction, or GST credit)**, and what the client should do next (e.g., 'keep it safe for filing'). Set status to NEUTRAL.", requiresDoc: true },
+            { id: "11", name: "11. Text Sentiment Analysis (Non-Doc)", prompt: "Analyze the sentiment of the following text: ", requiresDoc: false },
+        ];
+
+
+        /**
+         * Toggles the visibility of the text input based on the selected feature.
+         */
+        function toggleTextInput() {
+            const selectedFeature = features[featureSelectorEl.value];
+            
+            if (selectedFeature && selectedFeature.id === "11") {
+                // Feature 11: Show text input, hide document input/preview info
+                textInputContainerEl.classList.remove('hidden');
+                fileInputLabelEl.classList.add('opacity-50', 'pointer-events-none');
+                imagePreviewEl.classList.add('hidden');
+                
+                buttonText.textContent = 'Analyze Text Sentiment';
+            } else {
+                // Features 1-10 or 0: Hide text input, show document input/preview info
+                textInputContainerEl.classList.add('hidden');
+                fileInputLabelEl.classList.remove('opacity-50', 'pointer-events-none');
+                
+                // Only show image preview if an image is actually loaded
+                if (imagePreviewUrl && !imageMimeType.includes('pdf')) {
+                    imagePreviewEl.classList.remove('hidden');
+                }
+                buttonText.textContent = 'Analyze Document (Requires Doc + Feature)';
+            }
+        }
+
+        /**
+         * Populates the feature dropdown.
+         */
+        function populateFeatureSelector() {
+            featureSelectorEl.innerHTML = features.map((f, index) => 
+                `<option value="${index}" ${index === 0 ? 'selected disabled' : ''}>${f.name}</option>`
+            ).join('');
+            
+            // Initial call to set correct UI state
+            toggleTextInput();
+            textInputContainerEl.classList.add('hidden'); // Initially hide text input
+        }
+        
+        /**
+         * Reads the selected file, sets the preview, and stores the base64 data.
+         */
+        function previewImage(event) {
+            base64Image = null;
+            imageMimeType = null;
+            imagePreviewUrl = null;
+            imagePreviewEl.classList.add('hidden');
+            imagePreviewEl.src = '';
+            
+            const file = event.target.files[0];
+            const supportedMimeTypes = ['image/png', 'image/jpeg', 'application/pdf'];
+
+            if (file) {
+                if (!supportedMimeTypes.includes(file.type)) {
+                    responseArea.innerHTML = '<p class="text-status-alert">Error: Only JPG, PNG, and PDF files are supported for analysis.</p>';
+                    invoiceFileEl.value = '';
+                    return;
+                }
+                
+                if (file.size > 10485760) {
+                    responseArea.innerHTML = '<p class="text-status-alert">Error: Document file size must be less than 10MB.</p>';
+                    invoiceFileEl.value = '';
+                    return;
+                }
+
+                imageMimeType = file.type;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    // Extract only the Base64 part after the comma
+                    base64Image = e.target.result.split(',')[1];
+                    imagePreviewUrl = e.target.result; 
+                    
+                    if (imageMimeType.startsWith('image/')) {
+                        imagePreviewEl.src = imagePreviewUrl;
+                        imagePreviewEl.classList.remove('hidden');
+                        responseArea.innerHTML = 'Image loaded. Please select a feature to begin targeted analysis.';
+                    } else if (imageMimeType === 'application/pdf') {
+                        imagePreviewEl.classList.add('hidden');
+                        responseArea.innerHTML = `<p class="text-primary font-semibold">PDF File Loaded: ${file.name}. Ready for targeted analysis.</p>`;
+                    }
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        /**
+         * Handles the user query, updates UI, and calls the API (now pointing to the backend).
+         */
+        async function handleQuery() {
+            const selectedFeatureIndex = featureSelectorEl.value;
+            const selectedFeature = features[selectedFeatureIndex];
+            const isTextAnalysis = selectedFeature.id === "11";
+            
+            let finalPrompt = selectedFeature.prompt;
+            let appliedFeatureName = selectedFeature.name;
+            let docTypeDisplay = '';
+
+
+            // 1. Validation and Preparation
+            if (selectedFeatureIndex === "0") {
+                responseArea.innerHTML = '<p class="text-status-alert font-bold">Action Required: Please select a specific feature (1-11) for analysis.</p>';
+                return;
+            }
+            
+            let payload = {};
+
+            if (isTextAnalysis) {
+                // Feature 11: Text Analysis
+                const textInputContent = textInputEl.value.trim();
+                if (!textInputContent) {
+                    responseArea.innerHTML = '<p class="text-status-alert font-bold">Action Required: Please enter text in the dedicated box for Sentiment Analysis.</p>';
+                    return;
+                }
+                finalPrompt = selectedFeature.prompt + `"${textInputContent}"`;
+                docTypeDisplay = 'Text Input';
+                
+                payload = {
+                    prompt: finalPrompt,
+                    featureId: selectedFeature.id,
+                };
+            } else {
+                // Features 1-10: Document Analysis
+                if (!base64Image) {
+                    responseArea.innerHTML = '<p class="text-status-alert font-bold">Action Required: Please upload a document (Image or PDF) first.</p>';
+                    return;
+                }
+                docTypeDisplay = imageMimeType.includes('pdf') ? 'PDF Document' : 'Image Document';
+
+                payload = {
+                    base64Image: base64Image,
+                    mimeType: imageMimeType,
+                    prompt: finalPrompt,
+                    featureId: selectedFeature.id,
+                };
+            }
+
+
+            // 2. Update UI for Loading State
+            submitButton.disabled = true;
+            buttonText.textContent = isTextAnalysis ? 'Analyzing Sentiment...' : 'Scanning and Analyzing...';
+            loadingSpinner.classList.remove('hidden');
+            responseArea.innerHTML = `<div class="flex items-center text-primary"><svg class="animate-bounce h-5 w-5 mr-3" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"></circle></svg> Sending request to backend for **${appliedFeatureName}**...</div>`;
+
+            try {
+                // 3. Call the Backend API
+                const response = await fetch(BACKEND_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Backend analysis failed.');
+                }
+                
+                // Expecting { text, status, savedFilename }
+                const { text, status, savedFilename } = await response.json();
+                
+                // 4. Update the main status area
+                responseArea.innerHTML = `<p class="text-primary font-bold">Analysis for "${appliedFeatureName}" is complete. Opening detailed viewer...</p><p class="mt-2 text-sm text-text-light/50">Raw result saved as **${savedFilename}**.</p>`;
+
+                // 5. Show Confirmation Modal (Side-by-Side Viewer)
+                showModal(appliedFeatureName, selectedFeature.prompt, docTypeDisplay, text, imagePreviewUrl, status);
+
+            } catch (error) {
+                console.error("Query failed:", error);
+                responseArea.innerHTML = `<p class="text-status-alert font-semibold">An error occurred: ${error.message}</p><p class="mt-2 text-sm text-text-light/50">Please ensure your Node.js backend server is running correctly at port 3000.</p>`;
+            } finally {
+                // 6. Reset UI State and Document Data
+                submitButton.disabled = false;
+                loadingSpinner.classList.add('hidden');
+                
+                // Reset document state only for document analysis features
+                if (!isTextAnalysis) {
+                    base64Image = null;
+                    imageMimeType = null;
+                    imagePreviewUrl = null;
+                    invoiceFileEl.value = ''; 
+                    imagePreviewEl.classList.add('hidden');
+                    imagePreviewEl.src = '';
+                }
+                
+                // Reset feature selection and update button text
+                featureSelectorEl.value = "0"; 
+                toggleTextInput();
+
+                // Reload history after any query
+                loadHistory(); 
+            }
+        }
+        
+        /**
+         * Maps the raw AI status to display text, color classes, and a representative icon.
+         */
+        function getDisplayStatus(rawStatus) {
+            // Reusing existing status logic and adding new sentiment logic
+            const statusMap = {
+                // CA-X General Statuses (Teal, Red, Dark Red, Gray)
+                'OK': { text: 'PASS: Data Extracted Successfully', color: 'text-status-ok', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`, bgClass: 'border-status-ok bg-status-ok/20' },
+                'REVENUE': { text: 'REVENUE Identified (PASS)', color: 'text-status-ok', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c1.657 0 3 .895 3 2s-1.343 2-3 2a1.5 1.5 0 01-1.5-1.5v-2A1.5 1.5 0 0112 8z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14h6m-3-6v6"></path></svg>`, bgClass: 'border-status-ok bg-status-ok/20' },
+                'ALERT': { text: 'ALERT: Potential Compliance Issue Identified', color: 'text-status-alert', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`, bgClass: 'border-status-alert bg-status-alert/20' },
+                'EXPENSE': { text: 'EXPENSE Identified (ALERT)', color: 'text-status-alert', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m4 0h6m-6 0h-2m2 0v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-6m-3-1l5-5-5-5"></path></svg>`, bgClass: 'border-status-alert bg-status-alert/20' },
+                'FRAUD': { text: 'FRAUD/ERROR Detected (CRITICAL)', color: 'text-status-fraud', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`, bgClass: 'border-status-fraud bg-status-fraud/20' },
+
+                // Sentiment Statuses (Emerald, Light Red, Blue)
+                'POSITIVE': { text: 'POSITIVE Sentiment Detected', color: 'text-status-positive', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`, bgClass: 'border-status-positive bg-status-positive/20' },
+                'NEGATIVE': { text: 'NEGATIVE Sentiment Detected', color: 'text-status-negative', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`, bgClass: 'border-status-negative bg-status-negative/20' },
+                'NEUTRAL': { text: 'NEUTRAL Sentiment/Informational', color: 'text-status-sentiment-neutral', icon: `<svg class="w-8 h-8 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 15v2m-2-7h4m-4 0v4m6-4h4m-4 0v4M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`, bgClass: 'border-status-sentiment-neutral bg-status-sentiment-neutral/20' },
+            };
+
+            return statusMap[rawStatus] || statusMap['NEUTRAL'];
+        }
+
+        /**
+         * Shows the feature confirmation modal with side-by-side details, applying color based on status.
+         */
+        function showModal(featureName, featurePrompt, documentType, aiResponseText, docPreviewUrl, status) {
+            // Populate Left Column (Original Context)
+            appliedFeatureNameEl.textContent = featureName;
+            appliedFeaturePromptEl.textContent = featurePrompt;
+            appliedDocumentTypeEl.textContent = documentType;
+
+            const isDocAnalysis = !documentType.includes('Text Input');
+            
+            // Handle Document Preview in Modal
+            if (isDocAnalysis && docPreviewUrl && !documentType.includes('PDF')) {
+                modalImagePreviewEl.src = docPreviewUrl;
+                modalImagePreviewEl.classList.remove('hidden');
+                modalImageContainerEl.classList.remove('hidden');
+                docPreviewTitleEl.textContent = "Document Preview:";
+            } else if (documentType.includes('PDF') || documentType.includes('Image')) {
+                // For PDF or Image loaded from history (where URL is null)
+                modalImagePreviewEl.classList.add('hidden');
+                modalImageContainerEl.classList.remove('hidden');
+                docPreviewTitleEl.textContent = documentType.includes('PDF') ? "PDF Document Loaded (No Preview):" : "Image Data Loaded (No Preview):";
+            }
+             else {
+                // Text Input/History retrieval with no image
+                modalImagePreviewEl.classList.add('hidden');
+                modalImageContainerEl.classList.add('hidden');
+                docPreviewTitleEl.textContent = "Input Text:";
+            }
+            
+            const displayStatus = getDisplayStatus(status);
+
+            // --- Dynamic Styling based on Status ---
+            // 1. Clear all possible status classes (necessary due to fixed bug)
+            appliedDetailsContentEl.className = appliedDetailsContentEl.className.split(' ').filter(c => 
+                !c.startsWith('border-status') && !c.startsWith('bg-status')
+            ).join(' ');
+
+            // 2. FIX: Split the classes string before adding them to DOMTokenList
+            const classesToAdd = displayStatus.bgClass.split(' ');
+            appliedDetailsContentEl.classList.add(...classesToAdd);
+
+
+            // 3. Create the prominent Status Header
+            const statusHeader = `
+                <div class="flex items-center p-3 mb-4 rounded-lg bg-accent-dark shadow-xl shadow-black/50 border-b border-accent-dark sticky top-0 z-10">
+                    ${displayStatus.icon}
+                    <h2 class="text-2xl font-extrabold tracking-tight ${displayStatus.color}">
+                        ${displayStatus.text}
+                    </h2>
+                </div>
+            `;
+
+            // 4. Populate Right Column (Feature Applied Details) - Prepending the status header
+            appliedDetailsContentEl.innerHTML = statusHeader + formatMarkdown(aiResponseText);
+
+            // Show Modal
+            featureModalEl.classList.add('flex');
+            featureModalEl.classList.remove('hidden');
+        }
+
+        /**
+         * Hides the feature confirmation modal.
+         */
+        function hideModal() {
+            featureModalEl.classList.add('hidden');
+            featureModalEl.classList.remove('flex');
+        }
+
+        /**
+         * Fetches and displays the analysis history.
+         */
+        const getStatusColorClass = (status) => {
+            switch (status) {
+                case 'OK':
+                case 'REVENUE':
+                case 'POSITIVE':
+                    return 'bg-status-ok/20 text-status-ok';
+                case 'ALERT':
+                case 'EXPENSE':
+                case 'NEGATIVE':
+                    return 'bg-status-alert/20 text-status-alert';
+                case 'FRAUD':
+                    return 'bg-status-fraud/20 text-status-fraud';
+                default:
+                    return 'bg-status-sentiment-neutral/20 text-status-sentiment-neutral';
+            }
+        };
+
+        async function loadHistory() {
+            historyListEl.innerHTML = '<p class="text-primary/70 text-sm animate-pulse">Fetching history...</p>';
+            
+            try {
+                const response = await fetch('/history');
+                if (!response.ok) throw new Error('Failed to fetch history list.');
+                
+                const history = await response.json();
+                
+                if (history.length === 0) {
+                    historyListEl.innerHTML = '<p class="text-text-light/50 text-sm">No analysis history found yet.</p>';
+                    return;
+                }
+
+                // Display only the last 5 entries
+                const recentHistory = history.slice(0, 5);
+                
+                historyListEl.innerHTML = recentHistory.map(item => {
+                    const statusClass = getStatusColorClass(item.status);
+                    const feature = features.find(f => f.id === item.featureId);
+                    const featureName = feature ? feature.name.split('. ')[1] : 'Unknown Feature';
+                    
+                    return `
+                        <div class="p-3 bg-accent-dark rounded-lg flex justify-between items-center cursor-pointer hover:bg-accent-dark/80 transition duration-150 border border-transparent hover:border-primary/50" 
+                             onclick="retrieveHistoryDetail('${item.id}')">
+                            <div class="text-sm">
+                                <span class="font-semibold text-secondary">${featureName}</span>
+                                <span class="text-text-light/70 ml-2">(${item.date} ${item.time})</span>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${statusClass}">
+                                ${item.status}
+                            </span>
+                        </div>
+                    `;
+                }).join('');
+                
+            } catch (error) {
+                console.error("History load error:", error);
+                historyListEl.innerHTML = '<p class="text-status-alert text-sm">Error loading history. Check backend console for file path errors.</p>';
+            }
+        }
+
+        /**
+         * Retrieves the full detail of a single history entry and displays it in the modal.
+         */
+        async function retrieveHistoryDetail(filename) {
+            try {
+                responseArea.innerHTML = `<div class="flex items-center text-primary"><svg class="animate-bounce h-5 w-5 mr-3" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"></circle></svg> Loading history result...</div>`;
+                
+                const response = await fetch(`/history/${filename}`);
+                if (!response.ok) throw new Error('Failed to retrieve history detail.');
+                
+                const historyDetail = await response.json();
+                
+                responseArea.innerHTML = `<p class="text-primary font-bold">History loaded: ${historyDetail.featureName}. Opening detailed viewer...</p>`;
+
+                // Use the data saved in the history entry for the modal
+                showModal(
+                    historyDetail.featureName, 
+                    historyDetail.prompt, 
+                    historyDetail.documentType, 
+                    historyDetail.responseText, 
+                    null, // Pass null as we did not save the large base64 image data in history
+                    historyDetail.status
+                );
+                
+                // Update the Modal's Document Type/Summary field to show the saved summary
+                document.getElementById('applied-document-type').textContent = historyDetail.documentSummary;
+
+            } catch (error) {
+                console.error("History retrieval error:", error);
+                responseArea.innerHTML = `<p class="text-status-alert font-semibold">Error retrieving history: ${error.message}</p>`;
+            }
+        }
+
+
+        /**
+         * Custom function to convert basic markdown to HTML, specifically styling Markdown Tables.
+         */
+        function formatMarkdown(markdown) {
+            const hasTable = markdown.includes('|') && markdown.includes('---');
+            
+            let html = markdown
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') 
+                .replace(/\*(.*?)\*/g, '<em>$1</em>'); 
+
+            if (hasTable) {
+                const lines = html.split('\n');
+                let tableStarted = false;
+                let htmlPieces = [];
+
+                for (let line of lines) {
+                    line = line.trim();
+                    if (line.startsWith('|')) {
+                        if (!tableStarted) {
+                            tableStarted = true;
+                            htmlPieces.push('<div class="ai-table-container overflow-x-auto"><table class="min-w-full"><thead>');
+                            
+                            const headerCells = line.split('|').slice(1, -1).map(c => `<th>${c.trim()}</th>`).join('');
+                            htmlPieces.push(`<tr>${headerCells}</tr>`);
+
+                        } else if (line.includes('---')) {
+                            htmlPieces.push('</thead><tbody>');
+                        } else {
+                            const dataCells = line.split('|').slice(1, -1).map(c => `<td>${c.trim()}</td>`).join('');
+                            htmlPieces.push(`<tr>${dataCells}</tr>`);
+                        }
+                    } else if (tableStarted && line === "") {
+                        htmlPieces.push('</tbody></table></div>');
+                        tableStarted = false;
+                    } else if (line.length > 0) {
+                        if (tableStarted) {
+                            htmlPieces.push('</tbody></table></div>');
+                            tableStarted = false;
+                        }
+                        // Handle headings
+                        if (line.startsWith('## ')) {
+                            htmlPieces.push(`<h2 class="text-xl font-bold text-secondary mt-4 mb-2">${line.substring(3).trim()}</h2>`);
+                        } else if (line.startsWith('# ')) {
+                            htmlPieces.push(`<h1 class="text-2xl font-bold text-secondary mt-4 mb-2">${line.substring(2).trim()}</h1>`);
+                        } else if (line.startsWith('>')) {
+                             htmlPieces.push(`<p class="mt-2 p-3 bg-accent-dark/50 border-l-4 border-primary italic">${line.substring(1).trim()}</p>`);
+                        }
+                        else {
+                            htmlPieces.push(`<p class="mt-2">${line.replace(/<br\/>/g, '')}</p>`);
+                        }
+                    }
+                }
+                
+                if (tableStarted) {
+                    htmlPieces.push('</tbody></table></div>');
+                }
+
+                html = htmlPieces.join('');
+
+            } else {
+                // Simple text formatting for non-table outputs
+                html = html.trim()
+                    .replace(/^(- .*?)$/gm, '<li class="ml-4 list-disc text-text-light/80">$1</li>') 
+                    .replace(/(<li.*?<\/li>)+/gs, (match) => `<ul class="list-inside mb-4">${match.replace(/<br\/>/g, '')}</ul>`) 
+                    .replace(/(\n\s*\n)/g, '</p><p class="mt-2">') 
+                    .replace(/(\n)/g, '<br/>'); 
+                
+                // Add paragraphs around text that doesn't have markdown list formatting
+                if (html && !html.startsWith('<p>') && !html.startsWith('<ul') && !html.startsWith('<div') && !html.startsWith('<h1') && !html.startsWith('<h2')) {
+                    html = `<p class="mt-0">${html}</p>`;
+                }
+                
+                // Convert headings that may have slipped through
+                html = html.replace(/<br\/>\#\#\s(.*?)/g, '</h2><h2 class="text-xl font-bold text-secondary mt-4 mb-2">$1');
+                html = html.replace(/<br\/>\#\s(.*?)/g, '</h1><h1 class="text-2xl font-bold text-secondary mt-4 mb-2">$1');
+                html = html.replace(/^##\s(.*?)/g, '<h2 class="text-xl font-bold text-secondary mt-4 mb-2">$1');
+                html = html.replace(/^#\s(.*?)/g, '<h1 class="text-2xl font-bold text-secondary mt-4 mb-2">$1');
+                
+            }
+
+            return html;
+        }
+
+        // Initialize with event listeners
+        window.onload = () => {
+            populateFeatureSelector();
+            featureModalEl.classList.add('hidden');
+            loadHistory(); // Load history on page load
+            refreshHistoryBtn.addEventListener('click', loadHistory); // New listener for refresh button
+        };
+    </script>
+</body>
+</html>
